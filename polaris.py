@@ -133,11 +133,36 @@ def key_parses(text: str) -> bool:
         return False
 
 
+# A submission is a bare answer. math_verify pulls a number out of prose ("The answer is 15 or 5"
+# parses to 15, "At least one square has a side less than 1." parses to 1), so a sentence or a
+# hedge after an "answer:" prefix used to be graded by one of its numbers.
+_ANSWER_PREFIX = re.compile(r"^\s*(?:the\s+)?(?:final\s+)?answers?\s*(?:is|are|=)?\s*:?\s*", re.IGNORECASE)
+_LATEX_WORDS = re.compile(r"\\(?:text|textbf|mathrm|mbox|operatorname)\s*\{[^{}]*\}|\\[A-Za-z]+")
+_PROSE = re.compile(r"[A-Za-z]{3,}\s+[A-Za-z]{2,}|[A-Za-z]{2,}\s+[A-Za-z]{3,}")
+
+
+def _is_prose(text: str) -> bool:
+    """Two English-looking words in a row, once LaTeX commands and \\text{} are removed."""
+    return bool(_PROSE.search(_LATEX_WORDS.sub(" ", text)))
+
+
+def _plain_reference(reference: str) -> bool:
+    """A value or expression: no word of 3+ letters outside LaTeX commands (so not "root beer")."""
+    return not re.search(r"[A-Za-z]{3,}", _LATEX_WORDS.sub(" ", reference))
+
+
 def math_verify_grade(reference: str, submitted: str) -> bool:
-    """The original POLARIS decision: math_verify, with exact string match as a fallback."""
+    """The original POLARIS decision: math_verify, with exact string match as a fallback.
+
+    When the reference is a plain value or expression, an "answer:" prefix is dropped from the
+    submission and a submission that is still a sentence is not compared by math_verify.
+    """
     try:
-        if verify(parse_math_answer(reference), parse_math_answer(submitted)):
-            return True
+        plain = _plain_reference(reference)
+        body = _ANSWER_PREFIX.sub("", submitted, count=1) if plain else submitted
+        if not (plain and _is_prose(body)):
+            if verify(parse_math_answer(reference), parse_math_answer(body)):
+                return True
     except Exception:
         pass
     # math_verify never matches an unparseable key, so compare the strings directly.

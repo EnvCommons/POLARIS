@@ -598,3 +598,21 @@ def test_answer_params_accept_numbers_and_normalise_numeric_strings():
 def test_numeric_tool_arg_graded_like_string():
     for raw in (7, 7.0, "7", " +7 "):
         assert polaris.math_verify_grade("7", AnswerParams.model_validate({"answer": raw}).answer), raw
+
+
+# ----------------------------------------------------------------------------- prose answers
+
+@pytest.mark.parametrize("reference,submitted,expected", [
+    ("15", "15", True),
+    ("15", "The answer is 15", True),
+    ("15", "answer: 15", True),
+    ("15", "The answer is 15 or 5", False),      # hedge after an answer prefix was graded as 15
+    ("15", "answer: 15, 7", False),
+    ("1", "At least one square must have a side length less than 1.", False),  # prose graded by its last number
+    ("50", "Cut the 5 x 5 square into 25 unit squares. Discard the 4 corner squares.", False),
+    ("90", "90^\\circ", True),
+    ("root beer", "Root Beer", True),             # word references keep the old comparison
+    ("\\frac{1}{2}", "1/2", True),
+])
+def test_math_verify_grade_rejects_prose(reference, submitted, expected):
+    assert polaris.math_verify_grade(reference, submitted) is expected
